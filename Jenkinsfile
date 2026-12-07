@@ -8,12 +8,14 @@ pipeline {
 
     stages {
 
+        // 1. Get source code from GitHub
         stage('Checkout') {
             steps {
                 checkout scm
             }
         }
 
+        // 2. Execute unit tests
         stage('Unit Tests') {
             steps {
                 dir('backend') {
@@ -22,6 +24,35 @@ pipeline {
             }
         }
 
+        // 3. Analyze code with SonarQube
+        stage('SonarQube Analysis') {
+            steps {
+                dir('backend') {
+                    withSonarQubeEnv('SonarQube') {
+                        sh '''
+                            mvn sonar:sonar \
+                                -Dsonar.projectKey=DevOps-AppGestionDesProjets
+                        '''
+                    }
+                }
+            }
+        }
+
+        // 4. Check SonarQube Quality Gate
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    script {
+                        def qualityGate = waitForQualityGate()
+                        if (qualityGate.status != 'OK') {
+                            error "Quality Gate failed: ${qualityGate.status}"
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Package Spring Boot application
         stage('Build Spring Boot') {
             steps {
                 dir('backend') {
@@ -30,6 +61,7 @@ pipeline {
             }
         }
 
+        // 6. Build and push Docker image
         stage('Docker Build & Push') {
             steps {
                 withCredentials([
@@ -69,4 +101,3 @@ pipeline {
         }
     }
 }
-
